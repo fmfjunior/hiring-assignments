@@ -1,0 +1,38 @@
+# Prometheus, Grafana and Alertmanager.
+grafana:
+  admin:
+    existingSecret: ${grafana_admin_secret}
+    userKey: admin-user
+    passwordKey: admin-password
+  service:
+    type: NodePort
+    nodePort: ${node_ports.grafana}
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      access: proxy
+      url: ${loki_url}
+
+prometheus:
+  service:
+    type: NodePort
+    nodePort: ${node_ports.prometheus}
+  prometheusSpec:
+    retention: ${prometheus_retention}
+    # Pick up ServiceMonitors, PodMonitors and rules from every namespace,
+    # not only ones carrying this Helm release's label.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+
+# On kind these control-plane components are not reachable from Prometheus,
+# so they would only show up as permanently-down targets.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
