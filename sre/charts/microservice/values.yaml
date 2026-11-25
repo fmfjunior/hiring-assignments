@@ -1,0 +1,66 @@
+# Defaults for any service. Override per service in sre/deploy/values/<service>.yaml.
+
+# -- Defaults to the release name; also used as the app.kubernetes.io/name label (logs get an `app` label from it).
+nameOverride: ""
+
+image:
+  repository: ""  # required
+  tag: ""         # required
+  pullPolicy: IfNotPresent
+
+replicaCount: 2
+
+# -- Port the container listens on. Exposed under the port name "http".
+containerPort: 8080
+
+# -- Environment variables as a name: value map.
+env: {}
+
+service:
+  type: ClusterIP
+  # -- Defaults to containerPort.
+  port: null
+  # -- Only used when type is NodePort.
+  nodePort: null
+
+# -- Probes as plain Kubernetes probe specs. port "http" refers to containerPort.
+livenessProbe:
+  httpGet:
+    path: /health
+    port: http
+  periodSeconds: 10
+  failureThreshold: 3
+readinessProbe:
+  httpGet:
+    path: /health
+    port: http
+  periodSeconds: 5
+  failureThreshold: 2
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# -- Prometheus scraping. The ServiceMonitor is only rendered if the cluster has the Prometheus Operator CRDs.
+metrics:
+  enabled: false
+  path: /metrics
+  interval: 15s

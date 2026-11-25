@@ -1,0 +1,19 @@
+# document-service on the shared microservice chart.
+image:
+  repository: document-service
+
+containerPort: 8080
+
+env:
+  UPSTREAM_URL: http://dummy-pdf-or-png:3000
+  UPSTREAM_TIMEOUT: "5"
+  UPSTREAM_ATTEMPTS: "3"
+  LOG_LEVEL: INFO
+
+# Readiness uses /health, not /ready, on purpose. /ready checks upstream. If it gated readiness, an upstream
+# outage would take every pod out of the Service: clients would get connection errors instead of the
+# service's clean 503 JSON response, and the pods would recover only once upstream did. /ready stays
+# available for monitoring.
+
+metrics:
+  enabled: true

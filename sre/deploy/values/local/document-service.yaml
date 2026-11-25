@@ -1,0 +1,4 @@
+# Local kind cluster (sre/infra): expose on the NodePort that infra maps to http://localhost:8081.
+service:
+  type: NodePort
+  nodePort: 30080

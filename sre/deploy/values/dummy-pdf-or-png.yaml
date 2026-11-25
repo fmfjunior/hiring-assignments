@@ -1,0 +1,30 @@
+# The provided upstream service, on the shared microservice chart.
+image:
+  repository: dummy-pdf-or-png
+
+containerPort: 3000
+
+# The image is FROM scratch and has no USER, so set a non-root user explicitly.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  seccompProfile:
+    type: RuntimeDefault
+
+# The service has no health endpoint (every path returns a file), so check the TCP port instead.
+# httpGet: null removes the chart's default HTTP probe; Helm merges maps, and a probe allows only one handler.
+livenessProbe:
+  httpGet: null
+  tcpSocket:
+    port: http
+readinessProbe:
+  httpGet: null
+  tcpSocket:
+    port: http
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 16Mi
+  limits:
+    memory: 64Mi

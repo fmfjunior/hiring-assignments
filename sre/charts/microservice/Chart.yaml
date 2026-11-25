@@ -1,0 +1,5 @@
+apiVersion: v2
+name: microservice
+description: Generic chart for a stateless HTTP microservice. Each service supplies its own values file.
+type: application
+version: 0.1.0
