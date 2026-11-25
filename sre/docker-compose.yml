@@ -1,0 +1,20 @@
+# Local development: run the document service against the provided dummy upstream.
+#   docker compose up --build
+#   curl -i localhost:8080/1
+services:
+  dummy-pdf-or-png:
+    build: ./dummy-pdf-or-png
+
+  document-service:
+    build:
+      context: ./document-service
+      target: runtime
+    environment:
+      UPSTREAM_URL: http://dummy-pdf-or-png:3000
+      UPSTREAM_TIMEOUT: "5"
+      UPSTREAM_ATTEMPTS: "3"
+      LOG_LEVEL: INFO
+    ports:
+      - "8080:8080"
+    depends_on:
+      - dummy-pdf-or-png

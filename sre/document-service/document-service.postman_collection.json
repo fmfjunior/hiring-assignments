@@ -1,0 +1,165 @@
+{
+  "info": {
+    "name": "document-service",
+    "description": "Smoke tests for document-service. Start the stack with `docker compose up --build` in sre/, then run this collection (Run collection, or open a request and Send). Change the baseUrl variable to point elsewhere.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('responds with X-Request-ID', () => pm.response.to.have.header('X-Request-ID'));"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Get document (random id)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/{{$randomInt}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const type = pm.response.headers.get('Content-Type');",
+              "pm.test('mime type is pdf or png', () => pm.expect(['application/pdf', 'image/png']).to.include(type));",
+              "pm.test('content-disposition names the file by id', () => {",
+              "  const id = pm.request.url.path.slice(-1)[0];",
+              "  const ext = type === 'image/png' ? 'png' : 'pdf';",
+              "  pm.expect(pm.response.headers.get('Content-Disposition')).to.eql(`inline; filename=\"${id}.${ext}\"`);",
+              "});",
+              "pm.test('body is not empty', () => pm.expect(pm.response.responseSize).to.be.above(0));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get document (fixed id 529852)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/529852"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('mime type is pdf or png', () => pm.expect(['application/pdf', 'image/png']).to.include(pm.response.headers.get('Content-Type')));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Non-integer id is rejected",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/abc"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 404', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health (liveness)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('status ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ready (upstream reachable)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/ready"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 (stop dummy-pdf-or-png to see 503)', () => pm.response.to.have.status(200));",
+              "pm.test('status ready', () => pm.expect(pm.response.json().status).to.eql('ready'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Request ID is echoed back",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "X-Request-ID", "value": "postman-trace-123" }],
+        "url": "{{baseUrl}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('same request id returned', () => pm.expect(pm.response.headers.get('X-Request-ID')).to.eql('postman-trace-123'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Prometheus metrics",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/metrics"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.text();",
+              "['http_requests_total', 'http_request_duration_seconds', 'upstream_request_duration_seconds', 'documents_served_total'].forEach(name =>",
+              "  pm.test(`exposes ${name}`, () => pm.expect(body).to.include(name)));",
+              "pm.test('route label is the template, not raw ids', () => pm.expect(body).to.include('route=\"/{doc_id:int}\"'));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
