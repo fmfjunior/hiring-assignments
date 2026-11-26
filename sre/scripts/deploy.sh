@@ -7,6 +7,7 @@
 #   KUBE_CONTEXT  kubectl context to use (default: current context)
 #   NAMESPACE     target namespace (default: documents)
 set -euo pipefail
+# shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 : "${IMAGE_TAG:?IMAGE_TAG is required}"

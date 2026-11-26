@@ -2,6 +2,7 @@
 # Build, test and deploy every service to the local kind cluster from sre/infra, then smoke test it.
 # This runs the same steps as the CI pipeline, on your machine.
 set -euo pipefail
+# shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 CLUSTER="${CLUSTER:-sre}"

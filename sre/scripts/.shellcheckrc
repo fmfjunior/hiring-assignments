@@ -1,0 +1,3 @@
+# Resolve `# shellcheck source=` paths relative to the script's own directory, not the current
+# directory, so shellcheck gives the same result from any folder (CI runs it from the repo root).
+source-path=SCRIPTDIR
