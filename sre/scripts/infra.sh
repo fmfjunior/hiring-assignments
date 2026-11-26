@@ -27,6 +27,11 @@ tf() { terraform -chdir="$(native_path "$SRE_DIR/infra")" "$@"; }
 tf init -input=false -reconfigure -backend-config="path=$STATE_DIR/terraform.tfstate" >/dev/null
 
 command="$1"; shift
+# The cluster is Docker containers. Check Docker before plan/apply: a plan with nothing in the state
+# never calls Docker, so it would succeed and only the approved apply would fail.
+case "$command" in
+  plan|apply|up|destroy) require_docker ;;
+esac
 case "$command" in
   plan)      tf plan -input=false -detailed-exitcode -out="$PLAN" "$@" ;;
   show-plan) tf show -no-color "$PLAN" ;;
