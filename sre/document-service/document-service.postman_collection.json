@@ -1,11 +1,11 @@
 {
   "info": {
     "name": "document-service",
-    "description": "Smoke tests for document-service. Start the stack with `docker compose up --build` in sre/, then run this collection (Run collection, or open a request and Send). Change the baseUrl variable to point elsewhere.",
+    "description": "Smoke tests for document-service. The default baseUrl is the Kubernetes deployment (sre/infra + pipeline or scripts/deploy-local.sh), at http://localhost:8081. For docker compose (`docker compose up --build` in sre/), set baseUrl to http://localhost:8080.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost:8080" }
+    { "key": "baseUrl", "value": "http://localhost:8081" }
   ],
   "event": [
     {
