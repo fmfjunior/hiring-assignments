@@ -4,8 +4,12 @@ name: sre-services
 #   test     unit tests (the Dockerfile's test stage) and chart linting
 #   build    container images for every service; published to GHCR on pushes to master
 #   deploy        deploys the images with the Helm chart into a throwaway kind cluster, then smoke tests them
-#   deploy-local  promotes the same images to the kind cluster from sre/infra, through a self-hosted
-#                 runner on that machine (sre/scripts/self-hosted-runner.ps1). Needs repo variable LOCAL_RUNNER=true.
+#
+# Jobs on the self-hosted runner (sre/scripts/self-hosted-runner.ps1). They need repo variable LOCAL_RUNNER=true
+# and never run for pull requests: a pull request must not be able to run code on the runner's machine.
+#   infra-plan    terraform plan for sre/infra (the local kind cluster and observability stack)
+#   infra-apply   applies that exact plan, only if it has changes, after approval (environment "local")
+#   deploy-local  promotes the images to that cluster and smoke tests them (environment "local")
 
 on:
   push:
@@ -23,7 +27,9 @@ permissions:
 
 env:
   HELM_VERSION: v4.3.1
+  TERRAFORM_VERSION: 1.17.2
   PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+  SRE_PLAN_NAME: tfplan-${{ github.run_id }}
 
 jobs:
   test:
@@ -140,13 +146,75 @@ jobs:
           kubectl --namespace documents get all,events
           kubectl --namespace documents logs --selector app.kubernetes.io/name=document-service --tail 100 --prefix
 
+  infra-plan:
+    name: Infrastructure plan (self-hosted)
+    # LOCAL_RUNNER keeps the job from queueing forever when no runner exists.
+    if: vars.LOCAL_RUNNER == 'true' && github.event_name != 'pull_request'
+    runs-on: [self-hosted, kind-sre]
+    concurrency:
+      group: infra-local  # one Terraform run at a time against the shared state
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false  # the wrapper would hide plan's exit code
+      - name: terraform plan
+        id: plan
+        run: |
+          set +e
+          bash sre/scripts/infra.sh plan -no-color
+          code=$?
+          set -e
+          case $code in
+            0) echo "changes=false" >> "$GITHUB_OUTPUT" ;;
+            2) echo "changes=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$code" ;;
+          esac
+      - name: Show the plan on the run summary, for the approver
+        if: steps.plan.outputs.changes == 'true'
+        run: |
+          {
+            echo '### Infrastructure plan (approve the `local` environment to apply it)'
+            echo '```'
+            bash sre/scripts/infra.sh show-plan
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  infra-apply:
+    name: Infrastructure apply (self-hosted)
+    needs: infra-plan
+    if: needs.infra-plan.outputs.changes == 'true'
+    runs-on: [self-hosted, kind-sre]
+    environment: local  # requires approval
+    concurrency:
+      group: infra-local
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: terraform apply (the reviewed plan)
+        run: bash sre/scripts/infra.sh apply -no-color
+
   deploy-local:
     name: Deploy to local cluster (self-hosted)
-    needs: deploy
-    # Runs only when the repo variable LOCAL_RUNNER is "true", so the job never sits queued waiting
-    # for a runner that doesn't exist. Pushes and manual runs only, never pull requests: a pull request
-    # must not be able to run code on the runner's machine.
-    if: vars.LOCAL_RUNNER == 'true' && github.event_name != 'pull_request'
+    needs: [deploy, infra-plan, infra-apply]
+    # Runs after a successful infra plan, whether infra-apply ran (changes) or was skipped (no changes).
+    if: >-
+      !cancelled() && needs.deploy.result == 'success' && needs.infra-plan.result == 'success'
+      && contains(fromJSON('["success", "skipped"]'), needs.infra-apply.result)
     runs-on: [self-hosted, kind-sre]
     environment:
       name: local

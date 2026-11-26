@@ -1,6 +1,11 @@
 terraform {
   required_version = ">= 1.6"
 
+  # The state path is supplied at init time by sre/scripts/infra.sh (default ~/.sre-infra), so a local
+  # terminal and the pipeline's self-hosted runner share one state. In production this would be a
+  # remote backend with locking (azurerm / s3).
+  backend "local" {}
+
   required_providers {
     kind = {
       source  = "tehcyx/kind"

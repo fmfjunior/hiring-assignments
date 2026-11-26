@@ -6,10 +6,9 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 CLUSTER="${CLUSTER:-sre}"
-NODE="$CLUSTER-control-plane"
 TAG="dev-$(date +%Y%m%d%H%M%S)"  # unique per run, so every deploy rolls the pods
 
-docker inspect "$NODE" >/dev/null 2>&1 || { echo "kind cluster '$CLUSTER' not found: run 'terraform apply' in sre/infra first." >&2; exit 1; }
+require_kind_cluster "$CLUSTER"  # fail before spending time on builds
 
 for service in "${SERVICES[@]}"; do
   context="$SRE_DIR/$service"
