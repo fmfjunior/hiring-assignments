@@ -1,0 +1,4 @@
+self-hosted-runner:
+  # Label of the runner installed by sre/scripts/self-hosted-runner.ps1
+  labels:
+    - kind-sre

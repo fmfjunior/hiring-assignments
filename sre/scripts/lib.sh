@@ -12,3 +12,7 @@ SERVICES=(dummy-pdf-or-png document-service)
 NAMESPACE="${NAMESPACE:-documents}"
 
 log() { printf '\n==> %s\n' "$*"; }
+
+# Import an image archive (docker save format) from stdin into a kind cluster's node.
+# Same as `kind load`, without needing the kind CLI.   usage: kind_import <cluster> < image.tar
+kind_import() { docker exec -i "$1-control-plane" ctr --namespace k8s.io images import - >/dev/null; }

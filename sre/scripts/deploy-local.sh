@@ -21,8 +21,7 @@ for service in "${SERVICES[@]}"; do
   docker build -t "$service:$TAG" "$context"
 
   log "Loading $service:$TAG into the cluster"
-  # What `kind load docker-image` does, without needing the kind CLI.
-  docker save "$service:$TAG" | docker exec -i "$NODE" ctr --namespace k8s.io images import - >/dev/null
+  docker save "$service:$TAG" | kind_import "$CLUSTER"
 done
 
 IMAGE_TAG="$TAG" ENVIRONMENT=local KUBE_CONTEXT="kind-$CLUSTER" bash "$SRE_DIR/scripts/deploy.sh"

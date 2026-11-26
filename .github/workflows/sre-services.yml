@@ -3,7 +3,9 @@ name: sre-services
 # Build, test and deploy the SRE assignment services (sre/).
 #   test     unit tests (the Dockerfile's test stage) and chart linting
 #   build    container images for every service; published to GHCR on pushes to master
-#   deploy   deploys the images with the Helm chart into a throwaway kind cluster, then smoke tests them
+#   deploy        deploys the images with the Helm chart into a throwaway kind cluster, then smoke tests them
+#   deploy-local  promotes the same images to the kind cluster from sre/infra, through a self-hosted
+#                 runner on that machine (sre/scripts/self-hosted-runner.ps1). Needs repo variable LOCAL_RUNNER=true.
 
 on:
   push:
@@ -120,8 +122,9 @@ jobs:
           cluster_name: ci
       - name: Load images into the cluster
         run: |
+          source sre/scripts/lib.sh
           for archive in "${{ runner.temp }}"/images/*/image.tar; do
-            kind load image-archive "$archive" --name ci
+            kind_import ci < "$archive"
           done
       - name: Deploy
         run: bash sre/scripts/deploy.sh
@@ -136,3 +139,41 @@ jobs:
         run: |
           kubectl --namespace documents get all,events
           kubectl --namespace documents logs --selector app.kubernetes.io/name=document-service --tail 100 --prefix
+
+  deploy-local:
+    name: Deploy to local cluster (self-hosted)
+    needs: deploy
+    # Runs only when the repo variable LOCAL_RUNNER is "true", so the job never sits queued waiting
+    # for a runner that doesn't exist. Pushes and manual runs only, never pull requests: a pull request
+    # must not be able to run code on the runner's machine.
+    if: vars.LOCAL_RUNNER == 'true' && github.event_name != 'pull_request'
+    runs-on: [self-hosted, kind-sre]
+    environment:
+      name: local
+      url: http://localhost:8081
+    concurrency:
+      group: deploy-local
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: image-*
+          path: .images  # inside the workspace: a relative path behaves the same on Windows and Linux
+      - name: Load images into the cluster
+        run: |
+          source sre/scripts/lib.sh
+          for archive in .images/*/image.tar; do
+            kind_import sre < "$archive"
+          done
+      - name: Deploy
+        run: bash sre/scripts/deploy.sh
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+          ENVIRONMENT: local
+          KUBE_CONTEXT: kind-sre
+      - name: Smoke test
+        run: bash sre/scripts/smoke-test.sh http://localhost:8081

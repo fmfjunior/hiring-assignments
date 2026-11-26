@@ -65,13 +65,25 @@ That's how an SRE team can give product teams secure defaults without copying th
 | lint    | `helm lint --strict` + render the chart for every service; shellcheck the scripts |
 | build   | Builds both images (matrix) with layer caching; pushes `:<sha>` and `:latest` to GHCR on `master` |
 | deploy  | Creates a throwaway kind cluster, deploys with the same `deploy.sh` used locally (Helm `--rollback-on-failure`), runs `smoke-test.sh`, and dumps pods, events and logs on failure |
+| deploy-local | Promotes the same images to the `kind-sre` cluster through a **self-hosted runner** on that machine, as the GitHub environment `local`. It deploys and then runs the smoke test. |
 
 The CI and local deploys run the same scripts (`deploy.sh` and `smoke-test.sh`), so they behave the same.
 
-**Deploy target.** GitHub-hosted runners can't reach a cluster on a laptop, so CI proves the release in
-an ephemeral cluster on every push. To deploy to a persistent cluster, you would either:
-* add an `environment` with a kubeconfig secret (or OIDC to a cloud cluster) and run the same `deploy.sh`; or
-* move to GitOps: CI bumps the image tag in Git, and Argo CD or Flux syncs it.
+**Self-hosted runner.** GitHub-hosted runners can't reach a cluster on a laptop. So `deploy` proves every
+release in a throwaway cluster, and `deploy-local` then promotes it through a runner on the cluster's machine:
+
+1. Get a token: repo **Settings → Actions → Runners → New self-hosted runner**. Copy the value after `--token`.
+2. `.\sre\scripts\self-hosted-runner.ps1 -Token <token>` in PowerShell. This downloads the runner, verifies its
+   checksum, registers it with label `kind-sre` and starts it in its own window. Later: `-Start`, or `-Remove -Token <removal token>`.
+3. Set the repo variable **Settings → Secrets and variables → Actions → Variables → `LOCAL_RUNNER` = `true`**.
+   Without it, the job is skipped instead of waiting for a runner that doesn't exist.
+
+The repo is public, so the job never runs on pull requests. In addition, **Settings → Actions → General →
+Fork pull request workflows** should require approval for all outside collaborators. Otherwise a pull
+request could change the workflow and run code on the runner's machine. Remove the runner when the demo is over.
+
+In production, deploy-local would be replaced by a deploy job with OIDC credentials for a cloud cluster,
+or by GitOps (CI bumps the image tag in Git, and Argo CD or Flux syncs it).
 
 ## Design decisions worth discussing
 
